@@ -1,3 +1,4 @@
+using EHealth.Lab;
 using EHealth.Lab.Data;
 using EHealth.Lab.Endpoints;
 using Microsoft.EntityFrameworkCore;
@@ -8,6 +9,8 @@ builder.Services.AddDbContext<AppDbContext>(opt =>
     opt.UseSqlite("Data Source=data.db"));
 
 builder.Services.AddHttpClient();
+builder.Services.AddSingleton(SourceKey.FromConfig(builder.Configuration));
+builder.Services.AddMfssiaAccess();
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
@@ -26,10 +29,15 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseSwagger();
 app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "Lab API v1"));
 
 LabResultEndpoints.Map(app);
+ExternalAccessEndpoints.Map(app);
+
+MfssiaRegistrationService.RegisterOnStart(app);
 
 app.Run();
 
