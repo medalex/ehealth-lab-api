@@ -13,7 +13,7 @@ public class LabResultEndpointsTests : IDisposable
 
     public LabResultEndpointsTests()
     {
-        _client = _factory.CreateClient();
+        _client = _factory.CreateSignedInClient();
     }
 
     // Nothing is seeded — lab results are entered live during the demo — so every test
@@ -29,7 +29,6 @@ public class LabResultEndpointsTests : IDisposable
             Formula = EGfrFormula.CkdEpi,
             Value = value,
             Unit = "mL/min/1.73m²",
-            MeasuredBy = "TestLab",
         });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);

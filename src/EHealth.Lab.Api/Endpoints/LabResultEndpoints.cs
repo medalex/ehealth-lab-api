@@ -9,7 +9,8 @@ public static class LabResultEndpoints
 {
     public static void Map(WebApplication app)
     {
-        var group = app.MapGroup("/api/results").WithTags("Lab Results");
+        var group = app.MapGroup("/api/results").WithTags("Lab Results")
+            .RequireAuthorization(UiAccessToken.Policy);
 
         group.MapGet("/", async (AppDbContext db) =>
             await db.LabResults.OrderByDescending(r => r.MeasuredAt).ToListAsync());
@@ -28,11 +29,16 @@ public static class LabResultEndpoints
         group.MapPost("/", async (LabResult result, AppDbContext db,
             IHttpClientFactory http, IConfiguration config) =>
         {
+            // The lab is known by its custodian id everywhere: the patient's consent names it, MFSSIA has it
+            // registered under it, and the result is published to the DKG as its source.
+            var custodianId = config[MfssiaAccessToken.CustodianConfigKey];
+            if (string.IsNullOrEmpty(custodianId))
+                return Results.Json(new { error = "The lab has no CustodianId configured" }, statusCode: 503);
+
             // Check patient consent for lab data access
-            var orgId = config["LabOrganizationId"] ?? "lab-1";
-            if (!await PatientApi.ConsentGranted(result.PatientId, orgId, http, config))
+            if (!await PatientApi.ConsentGranted(result.PatientId, custodianId, http, config))
                 return Results.Json(
-                    new { error = $"Patient {result.PatientId} has not granted consent to {orgId}" },
+                    new { error = $"Patient {result.PatientId} has not granted consent to {custodianId}" },
                     statusCode: 403);
 
             result.Id = Guid.NewGuid();
@@ -46,7 +52,7 @@ public static class LabResultEndpoints
             // Publish anonymised Turtle record to DKG via mfssia-ehealth.
             // PatientId is NOT included — only the leafHash commitment binds
             // this DKG entry to the patient for use in root_M Merkle proofs.
-            var ual = await PublishToDkg(result, http, config);
+            var ual = await PublishToDkg(result, custodianId, http, config);
             if (ual is not null)
             {
                 result.DkgUal = ual;
@@ -67,7 +73,7 @@ public static class LabResultEndpoints
     }
 
     private static async Task<string?> PublishToDkg(
-        LabResult result, IHttpClientFactory http, IConfiguration config)
+        LabResult result, string custodianId, IHttpClientFactory http, IConfiguration config)
     {
         try
         {
@@ -79,7 +85,6 @@ public static class LabResultEndpoints
             // circuit can verify Merkle membership in root_M without exposing the patient.
             // JSON-LD aligned to the rx: ontology TBox (rx:LabResult: hasPatient/hasSource as
             // IRIs, hasMetric literal, hasValue decimal, hasTimestamp; leafHash kept for the ZKP commitment).
-            var sourceSlug = result.MeasuredBy.Trim().Replace(" ", "-").ToLowerInvariant();
             var response = await client.PostAsJsonAsync($"{mfssiaUrl}/rdf/jsonld", new
             {
                 id = $"urn:lab:result:{result.Id}",
@@ -87,7 +92,7 @@ public static class LabResultEndpoints
                 iris = new Dictionary<string, string>
                 {
                     ["hasPatient"] = $"urn:patient:{result.PatientId}",
-                    ["hasSource"] = $"urn:org:{sourceSlug}",
+                    ["hasSource"] = $"urn:org:{custodianId}",
                 },
                 literals = new Dictionary<string, string>
                 {

@@ -19,6 +19,7 @@ public static class ExternalAccessEndpoints
         return (await query.ToListAsync())
             .Select(r => (r.MeasuredAt, (object)new
             {
+                id = r.Id,
                 type = "lab_result",
                 metric = r.Metric,
                 value = r.Value,

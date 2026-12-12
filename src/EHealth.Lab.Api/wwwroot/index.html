@@ -55,10 +55,6 @@
           <label>Unit</label>
           <input id="l-unit" class="form-control form-control-sm" value="mL/min/1.73m²">
         </div>
-        <div class="col-md-2">
-          <label>Lab name</label>
-          <input id="l-lab" class="form-control form-control-sm" value="CityMed Lab">
-        </div>
       </div>
       <div class="mt-3 d-flex gap-2 align-items-center">
         <button class="btn btn-primary btn-sm" onclick="submitResult()">Submit &amp; Publish to DKG</button>
@@ -80,7 +76,7 @@
     <div class="cs-body p-0">
       <table class="table table-hover table-sm mb-0">
         <thead class="table-light">
-          <tr><th>Patient</th><th>LOINC</th><th>Metric</th><th>Value</th><th>Unit</th><th>Lab</th><th>Date</th><th>DKG</th></tr>
+          <tr><th>Patient</th><th>LOINC</th><th>Metric</th><th>Value</th><th>Unit</th><th>Date</th><th>DKG</th></tr>
         </thead>
         <tbody id="result-list"></tbody>
       </table>
@@ -119,7 +115,6 @@ async function submitResult(){
       formula: parseInt(opt.dataset.formula),
       value: parseFloat(document.getElementById('l-value').value),
       unit: document.getElementById('l-unit').value,
-      measuredBy: document.getElementById('l-lab').value,
     });
     msg('l-msg',`Saved — DKG UAL: <span class="mono">${r.dkgUal||'(DKG unavailable)'}</span>`);
     loadResults();
@@ -149,7 +144,6 @@ function renderResults(rows){
       <td>${r.metric}</td>
       <td><strong>${r.value}</strong></td>
       <td>${r.unit}</td>
-      <td>${r.measuredBy}</td>
       <td>${new Date(r.measuredAt).toLocaleDateString()}</td>
       <td>
         ${r.dkgUal

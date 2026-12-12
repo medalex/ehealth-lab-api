@@ -1,5 +1,8 @@
 using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using EHealth.Lab.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -21,6 +24,9 @@ public class TestFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        // POST /api/results checks consent under the custodian id and refuses without one.
+        builder.UseSetting(MfssiaAccessToken.CustodianConfigKey, "lab-test");
+
         builder.ConfigureServices(services =>
         {
             var toRemove = services
@@ -38,6 +44,18 @@ public class TestFactory : WebApplicationFactory<Program>
             services.ConfigureAll<HttpClientFactoryOptions>(o =>
                 o.HttpMessageHandlerBuilderActions.Add(b => b.PrimaryHandler = new UpstreamStub()));
         });
+    }
+
+    // A client signed in as a seeded staff member (demo password), sending its access token with every request.
+    public HttpClient CreateSignedInClient(string login = "e.brown")
+    {
+        var client = CreateClient();
+        var response = client.PostAsJsonAsync("/auth/login", new { login, password = "demo" }).GetAwaiter().GetResult();
+        response.EnsureSuccessStatusCode();
+        var token = response.Content.ReadFromJsonAsync<JsonElement>().GetAwaiter().GetResult()
+            .GetProperty("accessToken").GetString();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
     }
 
     protected override void Dispose(bool disposing)

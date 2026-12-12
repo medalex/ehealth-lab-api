@@ -71,7 +71,7 @@ public class ExternalAccessEndpointsTests : IDisposable
 
     private async Task CreateResult()
     {
-        var response = await _client.PostAsJsonAsync("/api/results", new LabResult
+        var response = await _factory.CreateSignedInClient().PostAsJsonAsync("/api/results", new LabResult
         {
             PatientId = PatientId,
             LoincCode = "33914-3",
@@ -79,7 +79,6 @@ public class ExternalAccessEndpointsTests : IDisposable
             Formula = EGfrFormula.CkdEpi,
             Value = 55,
             Unit = "mL/min/1.73m²",
-            MeasuredBy = "TestLab",
         });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
@@ -97,6 +96,7 @@ public class ExternalAccessEndpointsTests : IDisposable
         Assert.Equal(PatientDid, body.GetProperty("patientDid").GetString());
         Assert.Empty(body.GetProperty("absenceStatements").EnumerateArray());
         var record = Assert.Single(body.GetProperty("records").EnumerateArray());
+        Assert.True(Guid.TryParse(record.GetProperty("id").GetString(), out _));
         Assert.Equal("lab_result", record.GetProperty("type").GetString());
         Assert.Equal("eGFR", record.GetProperty("metric").GetString());
         Assert.Equal(55, record.GetProperty("value").GetDecimal());
@@ -165,11 +165,22 @@ public class ExternalAccessEndpointsTests : IDisposable
     }
 
     [Fact]
-    public async Task OwnEndpoints_StillWorkWithoutToken()
+    public async Task OwnEndpoints_RefuseAnMfssiaToken()
     {
-        var response = await _client.GetAsync("/api/results");
+        var request = new HttpRequestMessage(HttpMethod.Get, "/api/results");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token(PatientDid));
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task TokenOfTheOwnApplication_IsUnauthorized()
+    {
+        var response = await Get(PatientDid, null, client: _factory.CreateSignedInClient());
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     // Checks a signed absence statement: its scope and its signature, verified with the public key of the
@@ -256,9 +267,10 @@ public class ExternalAccessEndpointsTests : IDisposable
 
         Assert.Equal("lab_result", Assert.Single(body.GetProperty("records").EnumerateArray()).GetProperty("type").GetString());
         var statements = body.GetProperty("absenceStatements").EnumerateArray().ToList();
-        Assert.Equal(2, statements.Count);
+        Assert.Equal(3, statements.Count);
         AssertSignedAbsence(statements[0], "allergy", RecordsSince);
         AssertSignedAbsence(statements[1], "note", RecordsSince);
+        AssertSignedAbsence(statements[2], "document", RecordsSince);
     }
 
     [Fact]

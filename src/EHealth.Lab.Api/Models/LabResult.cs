@@ -20,7 +20,6 @@ public class LabResult
 
     public decimal Value { get; set; }
     public string Unit { get; set; } = default!;         // e.g. "mL/min/1.73m²" or "mL/min"
-    public string MeasuredBy { get; set; } = default!;   // lab name
     public DateTime MeasuredAt { get; set; } = DateTime.UtcNow;
 
     // SHA-256(Id || PatientId || LoincCode || Value || Unit)
