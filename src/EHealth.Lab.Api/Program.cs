@@ -57,6 +57,9 @@ AuthEndpoints.Map(app);
 LabResultEndpoints.Map(app);
 ExternalAccessEndpoints.Map(app);
 
+// Liveness for the demo monitor: open, says only that the service answers.
+app.MapGet("/health", () => Results.Ok(new { status = "ok" })).WithTags("Health");
+
 MfssiaRegistrationService.RegisterOnStart(app);
 
 app.Run();
