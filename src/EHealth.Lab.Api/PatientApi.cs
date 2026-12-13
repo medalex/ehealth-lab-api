@@ -13,13 +13,13 @@ public static class PatientApi
     // Whether the patient has an active consent covering this organisation. An unreachable
     // patient service means no consent can be shown, so it denies rather than assumes.
     public static async Task<bool> ConsentGranted(
-        Guid patientId, string organizationId, IHttpClientFactory http, IConfiguration config)
+        string patientId, string organizationId, IHttpClientFactory http, IConfiguration config)
     {
         try
         {
             var client = http.CreateClient();
             var response = await client.GetAsync(
-                $"{BaseUrl(config)}/api/consents/check?patientId={patientId}&organizationId={organizationId}");
+                $"{BaseUrl(config)}/api/consents/check?patientId={Uri.EscapeDataString(patientId)}&organizationId={Uri.EscapeDataString(organizationId)}");
             return response.IsSuccessStatusCode;
         }
         catch { return false; }

@@ -9,7 +9,7 @@ public class LabResultEndpointsTests : IDisposable
 {
     private readonly TestFactory _factory = new();
     private readonly HttpClient _client;
-    private static readonly Guid PatientId = Guid.Parse("00000000-0000-0000-0000-000000000001");
+    private const string PatientId = "did:mfssia:patient:00000000-0000-0000-0000-000000000001";
 
     public LabResultEndpointsTests()
     {
@@ -19,7 +19,7 @@ public class LabResultEndpointsTests : IDisposable
     // Nothing is seeded — lab results are entered live during the demo — so every test
     // that needs a record creates it first.
     private async Task<LabResult> CreateResult(
-        Guid patientId, string loincCode = "33914-3", string metric = "eGFR", decimal value = 60)
+        string patientId, string loincCode = "33914-3", string metric = "eGFR", decimal value = 60)
     {
         var response = await _client.PostAsJsonAsync("/api/results", new LabResult
         {
@@ -39,7 +39,7 @@ public class LabResultEndpointsTests : IDisposable
     public async Task GetAllResults_ReturnsCreatedRecords()
     {
         await CreateResult(PatientId);
-        await CreateResult(Guid.NewGuid());
+        await CreateResult(PatientDid.New());
 
         var response = await _client.GetAsync("/api/results");
 
@@ -54,7 +54,7 @@ public class LabResultEndpointsTests : IDisposable
     {
         await CreateResult(PatientId);
         await CreateResult(PatientId, loincCode: "2164-2", metric: "Creatinine Clearance");
-        await CreateResult(Guid.NewGuid());
+        await CreateResult(PatientDid.New());
 
         var response = await _client.GetAsync($"/api/results/patient/{PatientId}");
 
@@ -68,7 +68,7 @@ public class LabResultEndpointsTests : IDisposable
     [Fact]
     public async Task GetResultsByPatient_UnknownPatient_ReturnsEmptyList()
     {
-        var response = await _client.GetAsync($"/api/results/patient/{Guid.NewGuid()}");
+        var response = await _client.GetAsync($"/api/results/patient/{PatientDid.New()}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var results = await response.Content.ReadFromJsonAsync<List<LabResult>>();

@@ -11,7 +11,7 @@ public enum EGfrFormula { CkdEpi, CockcroftGault, Other }
 public class LabResult
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    public Guid PatientId { get; set; }
+    public string PatientId { get; set; } = default!;
 
     // LOINC classification
     public string LoincCode { get; set; } = default!;   // e.g. "33914-3" (CKD-EPI), "2164-2" (Cockcroft-Gault)
@@ -31,7 +31,7 @@ public class LabResult
     // DKG UAL set after publishing the anonymised record entry
     public string? DkgUal { get; set; }
 
-    public static string ComputeLeafHash(Guid id, Guid patientId, string loincCode, decimal value, string unit)
+    public static string ComputeLeafHash(Guid id, string patientId, string loincCode, decimal value, string unit)
     {
         var input = $"{id}|{patientId}|{loincCode}|{value}|{unit}";
         var bytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(input));

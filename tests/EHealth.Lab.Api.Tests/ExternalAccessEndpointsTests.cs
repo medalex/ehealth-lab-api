@@ -24,8 +24,7 @@ public class ExternalAccessEndpointsTests : IDisposable
     private const string SourceDid = "did:mfssia:source:lab-a";
     private const string RecordsSince = "2000-01-01T00:00:00Z";
     private static readonly ECDsa MfssiaKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-    private static readonly Guid PatientId = Guid.Parse("00000000-0000-0000-0000-000000000001");
-    private static readonly string PatientDid = MfssiaAccessToken.PatientDidPrefix + PatientId;
+    private const string PatientId = "did:mfssia:patient:00000000-0000-0000-0000-000000000001";
 
     private readonly ExternalAccessFactory _factory = new();
     private readonly HttpClient _client;
@@ -88,12 +87,12 @@ public class ExternalAccessEndpointsTests : IDisposable
     {
         await CreateResult();
 
-        var response = await Get(PatientDid, Token(PatientDid), "&type=lab_result");
+        var response = await Get(PatientId, Token(PatientId), "&type=lab_result");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(Custodian, body.GetProperty("source").GetString());
-        Assert.Equal(PatientDid, body.GetProperty("patientDid").GetString());
+        Assert.Equal(PatientId, body.GetProperty("patientDid").GetString());
         Assert.Empty(body.GetProperty("absenceStatements").EnumerateArray());
         var record = Assert.Single(body.GetProperty("records").EnumerateArray());
         Assert.True(Guid.TryParse(record.GetProperty("id").GetString(), out _));
@@ -105,7 +104,7 @@ public class ExternalAccessEndpointsTests : IDisposable
     [Fact]
     public async Task NoToken_IsUnauthorized()
     {
-        var response = await Get(PatientDid, null);
+        var response = await Get(PatientId, null);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -113,7 +112,7 @@ public class ExternalAccessEndpointsTests : IDisposable
     [Fact]
     public async Task TokenForAnotherCustodian_IsUnauthorized()
     {
-        var response = await Get(PatientDid, Token(PatientDid, audience: "lab-b"));
+        var response = await Get(PatientId, Token(PatientId, audience: "lab-b"));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -121,7 +120,7 @@ public class ExternalAccessEndpointsTests : IDisposable
     [Fact]
     public async Task ExpiredToken_IsUnauthorized()
     {
-        var response = await Get(PatientDid, Token(PatientDid, expires: DateTime.UtcNow.AddMinutes(-5)));
+        var response = await Get(PatientId, Token(PatientId, expires: DateTime.UtcNow.AddMinutes(-5)));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -129,7 +128,7 @@ public class ExternalAccessEndpointsTests : IDisposable
     [Fact]
     public async Task TokenThatIsNotAnAccessToken_IsUnauthorized()
     {
-        var response = await Get(PatientDid, Token(PatientDid, type: "JWT"));
+        var response = await Get(PatientId, Token(PatientId, type: "JWT"));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -137,10 +136,10 @@ public class ExternalAccessEndpointsTests : IDisposable
     [Fact]
     public async Task TokenSignedWithAnotherKey_IsUnauthorized()
     {
-        var token = Token(PatientDid);
+        var token = Token(PatientId);
         var forged = token[..token.LastIndexOf('.')] + "." + Base64UrlEncoder.Encode(new byte[64]);
 
-        var response = await Get(PatientDid, forged);
+        var response = await Get(PatientId, forged);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -148,9 +147,9 @@ public class ExternalAccessEndpointsTests : IDisposable
     [Fact]
     public async Task TokenForAnotherPatient_IsForbidden()
     {
-        var other = MfssiaAccessToken.PatientDidPrefix + Guid.NewGuid();
+        var other = PatientDid.New();
 
-        var response = await Get(PatientDid, Token(other));
+        var response = await Get(PatientId, Token(other));
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
@@ -158,17 +157,17 @@ public class ExternalAccessEndpointsTests : IDisposable
     [Fact]
     public async Task TokenUsedTwice_IsForbiddenTheSecondTime()
     {
-        var token = Token(PatientDid);
+        var token = Token(PatientId);
 
-        Assert.Equal(HttpStatusCode.OK, (await Get(PatientDid, token)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Get(PatientDid, token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Get(PatientId, token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get(PatientId, token)).StatusCode);
     }
 
     [Fact]
     public async Task OwnEndpoints_RefuseAnMfssiaToken()
     {
         var request = new HttpRequestMessage(HttpMethod.Get, "/api/results");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token(PatientDid));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token(PatientId));
 
         var response = await _client.SendAsync(request);
 
@@ -178,7 +177,7 @@ public class ExternalAccessEndpointsTests : IDisposable
     [Fact]
     public async Task TokenOfTheOwnApplication_IsUnauthorized()
     {
-        var response = await Get(PatientDid, null, client: _factory.CreateSignedInClient());
+        var response = await Get(PatientId, null, client: _factory.CreateSignedInClient());
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -187,7 +186,7 @@ public class ExternalAccessEndpointsTests : IDisposable
     // source over {patientDid, periodEnd, periodStart, recordType, source} in this order.
     private void AssertSignedAbsence(JsonElement statement, string recordType, string periodStart, string? periodEnd = null)
     {
-        Assert.Equal(PatientDid, statement.GetProperty("patientDid").GetString());
+        Assert.Equal(PatientId, statement.GetProperty("patientDid").GetString());
         Assert.Equal(recordType, statement.GetProperty("recordType").GetString());
         Assert.Equal(Custodian, statement.GetProperty("source").GetString());
         Assert.Equal(periodStart, statement.GetProperty("periodStart").GetString());
@@ -223,7 +222,7 @@ public class ExternalAccessEndpointsTests : IDisposable
     [Fact]
     public async Task NoRecords_GiveASignedAbsenceStatement_SinceRecordsSince()
     {
-        var body = await Body(await Get(PatientDid, Token(PatientDid), "&type=lab_result"));
+        var body = await Body(await Get(PatientId, Token(PatientId), "&type=lab_result"));
 
         Assert.Empty(body.GetProperty("records").EnumerateArray());
         AssertSignedAbsence(Assert.Single(body.GetProperty("absenceStatements").EnumerateArray()),
@@ -235,7 +234,7 @@ public class ExternalAccessEndpointsTests : IDisposable
     {
         await CreateResult();
 
-        var body = await Body(await Get(PatientDid, Token(PatientDid),
+        var body = await Body(await Get(PatientId, Token(PatientId),
             "&type=lab_result&from=2020-01-01T00:00:00Z&to=2020-02-01T00:00:00Z"));
 
         Assert.Empty(body.GetProperty("records").EnumerateArray());
@@ -248,8 +247,8 @@ public class ExternalAccessEndpointsTests : IDisposable
     {
         await CreateResult();
 
-        var egfr = await Body(await Get(PatientDid, Token(PatientDid), "&metric=eGFR"));
-        var hba1c = await Body(await Get(PatientDid, Token(PatientDid), "&metric=HbA1c"));
+        var egfr = await Body(await Get(PatientId, Token(PatientId), "&metric=eGFR"));
+        var hba1c = await Body(await Get(PatientId, Token(PatientId), "&metric=HbA1c"));
 
         Assert.Single(egfr.GetProperty("records").EnumerateArray());
         Assert.Empty(egfr.GetProperty("absenceStatements").EnumerateArray());
@@ -263,7 +262,7 @@ public class ExternalAccessEndpointsTests : IDisposable
     {
         await CreateResult();
 
-        var body = await Body(await Get(PatientDid, Token(PatientDid)));
+        var body = await Body(await Get(PatientId, Token(PatientId)));
 
         Assert.Equal("lab_result", Assert.Single(body.GetProperty("records").EnumerateArray()).GetProperty("type").GetString());
         var statements = body.GetProperty("absenceStatements").EnumerateArray().ToList();
@@ -276,7 +275,7 @@ public class ExternalAccessEndpointsTests : IDisposable
     [Fact]
     public async Task UnknownType_IsABadRequest()
     {
-        var response = await Get(PatientDid, Token(PatientDid), "&type=x-ray");
+        var response = await Get(PatientId, Token(PatientId), "&type=x-ray");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -284,7 +283,7 @@ public class ExternalAccessEndpointsTests : IDisposable
     [Fact]
     public async Task MetricWithAnotherType_IsABadRequest()
     {
-        var response = await Get(PatientDid, Token(PatientDid), "&type=allergy&metric=eGFR");
+        var response = await Get(PatientId, Token(PatientId), "&type=allergy&metric=eGFR");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -292,7 +291,7 @@ public class ExternalAccessEndpointsTests : IDisposable
     [Fact]
     public async Task PeriodEndingBeforeItStarts_IsABadRequest()
     {
-        var response = await Get(PatientDid, Token(PatientDid), "&from=2020-02-01&to=2020-01-01");
+        var response = await Get(PatientId, Token(PatientId), "&from=2020-02-01&to=2020-01-01");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -302,7 +301,7 @@ public class ExternalAccessEndpointsTests : IDisposable
     {
         using var factory = new ExternalAccessFactory(registered: false);
 
-        var body = await Body(await Get(PatientDid, Token(PatientDid), client: factory.CreateClient()));
+        var body = await Body(await Get(PatientId, Token(PatientId), client: factory.CreateClient()));
 
         Assert.Empty(body.GetProperty("absenceStatements").EnumerateArray());
     }

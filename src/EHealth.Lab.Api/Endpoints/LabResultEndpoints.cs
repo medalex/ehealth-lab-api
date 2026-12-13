@@ -15,7 +15,7 @@ public static class LabResultEndpoints
         group.MapGet("/", async (AppDbContext db) =>
             await db.LabResults.OrderByDescending(r => r.MeasuredAt).ToListAsync());
 
-        group.MapGet("/patient/{patientId:guid}", async (Guid patientId, AppDbContext db) =>
+        group.MapGet("/patient/{patientId}", async (string patientId, AppDbContext db) =>
             await db.LabResults
                 .Where(r => r.PatientId == patientId)
                 .OrderByDescending(r => r.MeasuredAt)
@@ -34,6 +34,9 @@ public static class LabResultEndpoints
             var custodianId = config[MfssiaAccessToken.CustodianConfigKey];
             if (string.IsNullOrEmpty(custodianId))
                 return Results.Json(new { error = "The lab has no CustodianId configured" }, statusCode: 503);
+
+            if (!PatientDid.IsValid(result.PatientId))
+                return Results.BadRequest(new { error = $"PatientId must be a DID {PatientDid.Prefix}<uuid>" });
 
             // Check patient consent for lab data access
             if (!await PatientApi.ConsentGranted(result.PatientId, custodianId, http, config))
@@ -91,7 +94,7 @@ public static class LabResultEndpoints
                 type = "LabResult",
                 iris = new Dictionary<string, string>
                 {
-                    ["hasPatient"] = $"urn:patient:{result.PatientId}",
+                    ["hasPatient"] = result.PatientId,
                     ["hasSource"] = $"urn:org:{custodianId}",
                 },
                 literals = new Dictionary<string, string>
